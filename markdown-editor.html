@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markdown 编辑器</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github-dark.min.css">
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/highlight.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+:root {
+  --glass-bg: rgba(255,255,255,0.12);
+  --glass-bg-hover: rgba(255,255,255,0.18);
+  --glass-border: rgba(255,255,255,0.2);
+  --glass-shadow: 0 8px 32px rgba(0,0,0,0.25);
+  --glass-blur: 20px;
+  --accent: #007AFF;
+  --accent-light: rgba(0,122,255,0.25);
+  --text-primary: #f0f0f0;
+  --text-secondary: rgba(255,255,255,0.6);
+  --danger: #FF3B30;
+  --success: #34C759;
+  --warning: #FF9F0A;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+  min-height:100vh;
+  background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);
+  background-attachment:fixed;
+  color:var(--text-primary);
+  overflow:hidden;
+}
+.bg-orb {
+  position:fixed; border-radius:50%; filter:blur(80px); opacity:0.4; z-index:0;
+  animation:float 20s ease-in-out infinite;
+}
+.bg-orb:nth-child(1){width:500px;height:500px;background:#6366f1;top:-150px;left:-100px;animation-delay:0s}
+.bg-orb:nth-child(2){width:400px;height:400px;background:#ec4899;bottom:-100px;right:-80px;animation-delay:-7s}
+.bg-orb:nth-child(3){width:350px;height:350px;background:#06b6d4;top:50%;left:50%;transform:translate(-50%,-50%);animation-delay:-14s}
+@keyframes float {
+  0%,100%{transform:translate(0,0) scale(1)}
+  25%{transform:translate(30px,-40px) scale(1.05)}
+  50%{transform:translate(-20px,20px) scale(0.95)}
+  75%{transform:translate(15px,30px) scale(1.02)}
+}
+.app {position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;padding:12px;gap:12px}
+.glass {
+  background:var(--glass-bg);
+  backdrop-filter:blur(var(--glass-blur));
+  -webkit-backdrop-filter:blur(var(--glass-blur));
+  border:1px solid var(--glass-border);
+  border-radius:16px;
+  box-shadow:var(--glass-shadow);
+}
+.topbar {display:flex;align-items:center;justify-content:space-between;padding:10px 20px;flex-shrink:0}
+.topbar-left {display:flex;align-items:center;gap:12px}
+.topbar-logo {width:32px;height:32px;background:linear-gradient(135deg,#007AFF,#5856D6);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;color:#fff}
+.topbar-title {font-size:16px;font-weight:600;background:linear-gradient(135deg,#fff,rgba(255,255,255,0.7));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.topbar-right {display:flex;align-items:center;gap:8px}
+.topbar-btn {padding:6px 14px;border:1px solid var(--glass-border);border-radius:10px;background:var(--glass-bg);color:var(--text-primary);font-size:13px;font-family:inherit;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;gap:6px}
+.topbar-btn:hover {background:var(--glass-bg-hover);border-color:rgba(255,255,255,0.35);transform:translateY(-1px)}
+.toolbar {display:flex;align-items:center;padding:8px 16px;gap:4px;flex-shrink:0;flex-wrap:wrap}
+.toolbar-group {display:flex;gap:2px;align-items:center}
+.toolbar-divider {width:1px;height:20px;background:rgba(255,255,255,0.15);margin:0 8px}
+.tool-btn {width:34px;height:34px;border:none;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;position:relative;font-family:'Inter',sans-serif}
+.tool-btn:hover {background:var(--glass-bg-hover);color:var(--text-primary)}
+.tool-btn:active {transform:scale(0.92)}
+.tool-btn[title]:hover::after {content:attr(title);position:absolute;bottom:-30px;left:50%;transform:translateX(-50%);padding:4px 8px;background:rgba(0,0,0,0.85);color:#fff;font-size:11px;border-radius:6px;white-space:nowrap;z-index:100;pointer-events:none}
+.main {flex:1;display:flex;gap:12px;min-height:0;transition:all 0.3s ease}
+.editor-pane,.preview-pane {flex:1;display:flex;flex-direction:column;min-width:0;transition:all 0.3s ease;overflow:hidden}
+.editor-pane.hidden,.preview-pane.hidden {flex:0!important;width:0!important;padding:0!important;opacity:0;overflow:hidden;border:none}
+.pane-header {padding:10px 16px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:var(--text-secondary);border-bottom:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.pane-header .indicator {width:6px;height:6px;border-radius:50%;background:var(--success);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse {0%,100%{opacity:1}50%{opacity:0.4}}
+#editor {flex:1;width:100%;background:transparent;border:none;outline:none;color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:14px;line-height:1.7;padding:16px;resize:none;tab-size:2}
+#editor::placeholder {color:rgba(255,255,255,0.25)}
+#editor::selection {background:var(--accent-light)}
+.preview-content {flex:1;overflow-y:auto;padding:16px 20px;line-height:1.7;font-size:15px}
+.preview-content::-webkit-scrollbar {width:6px}
+.preview-content::-webkit-scrollbar-track {background:transparent}
+.preview-content::-webkit-scrollbar-thumb {background:rgba(255,255,255,0.15);border-radius:3px}
+.preview-content::-webkit-scrollbar-thumb:hover {background:rgba(255,255,255,0.25)}
+.preview-content h1{font-size:2em;font-weight:700;margin:0.8em 0 0.4em;background:linear-gradient(135deg,#fff,rgba(255,255,255,0.8));-webkit-background-clip:text;-webkit-text-fill-color:transparent;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:0.3em}
+.preview-content h2{font-size:1.5em;font-weight:600;margin:0.7em 0 0.3em;color:#e0e0e0}
+.preview-content h3{font-size:1.25em;font-weight:600;margin:0.6em 0 0.3em;color:#d0d0d0}
+.preview-content h4{font-size:1.1em;font-weight:600;margin:0.5em 0 0.2em;color:#c0c0c0}
+.preview-content p{margin:0.6em 0;color:rgba(255,255,255,0.85)}
+.preview-content a{color:var(--accent);text-decoration:none;border-bottom:1px solid transparent;transition:border-color 0.2s}
+.preview-content a:hover{border-bottom-color:var(--accent)}
+.preview-content strong{color:#fff;font-weight:600}
+.preview-content em{color:rgba(255,255,255,0.9)}
+.preview-content code{font-family:'JetBrains Mono',monospace;background:rgba(255,255,255,0.1);padding:2px 6px;border-radius:4px;font-size:0.88em;color:#f0abfc}
+.preview-content pre{background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:16px;overflow-x:auto;margin:1em 0}
+.preview-content pre code{background:transparent;padding:0;color:var(--text-primary);font-size:13px}
+.preview-content blockquote{border-left:3px solid var(--accent);margin:1em 0;padding:0.5em 1em;background:rgba(0,122,255,0.06);border-radius:0 8px 8px 0;color:rgba(255,255,255,0.75)}
+.preview-content ul,.preview-content ol{padding-left:1.5em;margin:0.5em 0}
+.preview-content li{margin:0.3em 0;color:rgba(255,255,255,0.85)}
+.preview-content li::marker{color:var(--accent)}
+.preview-content hr{border:none;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.2),transparent);margin:1.5em 0}
+.preview-content img{max-width:100%;border-radius:10px;margin:1em 0;box-shadow:0 4px 20px rgba(0,0,0,0.3)}
+.preview-content table{width:100%;border-collapse:separate;border-spacing:0;margin:1em 0;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,0.1)}
+.preview-content th{background:rgba(255,255,255,0.08);padding:10px 14px;text-align:left;font-weight:600;font-size:13px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.3px}
+.preview-content td{padding:10px 14px;border-top:1px solid rgba(255,255,255,0.06);color:rgba(255,255,255,0.85)}
+.preview-content tr:hover td{background:rgba(255,255,255,0.03)}
+.preview-content input[type="checkbox"]{accent-color:var(--accent);margin-right:6px}
+.statusbar {display:flex;align-items:center;justify-content:space-between;padding:6px 16px;font-size:11px;color:var(--text-secondary);flex-shrink:0}
+.statusbar-left,.statusbar-right{display:flex;align-items:center;gap:16px}
+.status-dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:4px}
+.status-dot.green{background:var(--success)}
+.word-badge{padding:2px 8px;background:rgba(255,255,255,0.08);border-radius:6px;font-family:'JetBrains Mono',monospace}
+.view-btns{display:flex;gap:4px}
+.view-btn{padding:4px 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text-secondary);font-size:12px;cursor:pointer;transition:all 0.15s;font-family:inherit}
+.view-btn:hover{background:var(--glass-bg-hover);color:var(--text-primary)}
+.view-btn.active{background:var(--accent-light);color:var(--accent);border-color:rgba(0,122,255,0.3)}
+.toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(80px);padding:10px 20px;border-radius:12px;font-size:13px;color:#fff;z-index:1000;opacity:0;transition:all 0.35s cubic-bezier(0.4,0,0.2,1);pointer-events:none}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.toast.success{background:rgba(52,199,89,0.9);backdrop-filter:blur(10px)}
+.toast.info{background:rgba(0,122,255,0.9);backdrop-filter:blur(10px)}
+.toast.warning{background:rgba(255,159,10,0.9);backdrop-filter:blur(10px)}
+.dropdown-wrap{position:relative}
+.dropdown-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:180px;padding:6px;z-index:50;display:none}
+.dropdown-menu.show{display:block}
+.dropdown-item{display:flex;align-items:center;gap:8px;padding:8px 12px;border:none;border-radius:8px;background:transparent;color:var(--text-primary);font-size:13px;font-family:inherit;cursor:pointer;width:100%;text-align:left;transition:background 0.15s}
+.dropdown-item:hover{background:var(--glass-bg-hover)}
+.dropdown-item .icon{font-size:16px;width:20px;text-align:center}
+@media(max-width:768px){
+  .main{flex-direction:column}
+  .editor-pane,.preview-pane{flex:none;height:50%}
+}
+</style>
+</head>
+<body>
+<div class="bg-orb"></div>
+<div class="bg-orb"></div>
+<div class="bg-orb"></div>
+<div class="app">
+  <!-- Top bar -->
+  <div class="topbar glass">
+    <div class="topbar-left">
+      <div class="topbar-logo">M</div>
+      <span class="topbar-title">Markdown 编辑器</span>
+    </div>
+    <div class="topbar-right">
+      <div class="view-btns">
+        <button class="view-btn active" data-view="split">⬜⬜ 分栏</button>
+        <button class="view-btn" data-view="edit">📝 编辑</button>
+        <button class="view-btn" data-view="preview">👁 预览</button>
+      </div>
+      <div class="dropdown-wrap">
+        <button class="topbar-btn" id="exportBtn">📤 导出</button>
+        <div class="dropdown-menu glass" id="exportMenu">
+          <button class="dropdown-item" data-export="md"><span class="icon">📄</span>导出为 .md</button>
+          <button class="dropdown-item" data-export="html"><span class="icon">🌐</span>导出为 .html</button>
+          <button class="dropdown-item" data-export="txt"><span class="icon">📝</span>导出为纯文本</button>
+        </div>
+      </div>
+      <button class="topbar-btn" id="clearBtn">🗑 清空</button>
+    </div>
+  </div>
+  <!-- Toolbar -->
+  <div class="toolbar glass">
+    <div class="toolbar-group">
+      <button class="tool-btn" title="标题 H1" data-action="h1"><b>H1</b></button>
+      <button class="tool-btn" title="标题 H2" data-action="h2"><b>H2</b></button>
+      <button class="tool-btn" title="标题 H3" data-action="h3"><b>H3</b></button>
+    </div>
+    <div class="toolbar-divider"></div>
+    <div class="toolbar-group">
+      <button class="tool-btn" title="加粗 Ctrl+B" data-action="bold"><b>B</b></button>
+      <button class="tool-btn" title="斜体 Ctrl+I" data-action="italic"><i>I</i></button>
+      <button class="tool-btn" title="删除线" data-action="strike"><s>S</s></button>
+      <button class="tool-btn" title="行内代码" data-action="code">&lt;/&gt;</button>
+    </div>
+    <div class="toolbar-divider"></div>
+    <div class="toolbar-group">
+      <button class="tool-btn" title="无序列表" data-action="ul">•</button>
+      <button class="tool-btn" title="有序列表" data-action="ol">1.</button>
+      <button class="tool-btn" title="任务列表" data-action="task">☑</button>
+    </div>
+    <div class="toolbar-divider"></div>
+    <div class="toolbar-group">
+      <button class="tool-btn" title="引用" data-action="quote">❝</button>
+      <button class="tool-btn" title="分割线" data-action="hr">—</button>
+      <button class="tool-btn" title="链接" data-action="link">🔗</button>
+      <button class="tool-btn" title="图片" data-action="image">🖼</button>
+    </div>
+    <div class="toolbar-divider"></div>
+    <div class="toolbar-group">
+      <button class="tool-btn" title="代码块" data-action="codeblock">{ }</button>
+      <button class="tool-btn" title="表格" data-action="table">⊞</button>
+    </div>
+  </div>
+  <!-- Main area -->
+  <div class="main">
+    <div class="editor-pane glass" id="editorPane">
+      <div class="pane-header"><span>✏️ 编辑器</span><span class="indicator"></span></div>
+      <textarea id="editor" placeholder="在这里输入 Markdown 内容..." spellcheck="false"></textarea>
+    </div>
+    <div class="preview-pane glass" id="previewPane">
+      <div class="pane-header"><span>👁 实时预览</span><span class="indicator"></span></div>
+      <div class="preview-content" id="preview"></div>
+    </div>
+  </div>
+  <!-- Status bar -->
+  <div class="statusbar glass">
+    <div class="statusbar-left">
+      <span><span class="status-dot green"></span>就绪</span>
+      <span>字符: <span class="word-badge" id="charCount">0</span></span>
+      <span>行数: <span class="word-badge" id="lineCount">0</span></span>
+      <span>字数: <span class="word-badge" id="wordCount">0</span></span>
+    </div>
+    <div class="statusbar-right">
+      <span>Markdown</span>
+      <span>UTF-8</span>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const editor = document.getElementById('editor');
+const preview = document.getElementById('preview');
+const charCountEl = document.getElementById('charCount');
+const lineCountEl = document.getElementById('lineCount');
+const wordCountEl = document.getElementById('wordCount');
+const editorPane = document.getElementById('editorPane');
+const previewPane = document.getElementById('previewPane');
+
+const defaultContent = `# 🎉 欢迎使用 Markdown 编辑器
+
+这是一个 **玻璃态风格** 的实时 Markdown 编辑器，支持常见语法和快捷操作。
+
+## ✨ 功能特性
+
+- 📝 实时预览，所见即所得
+- 🎨 玻璃态（Glassmorphism）UI 设计
+- 🔧 丰富的工具栏快捷操作
+- 📤 支持导出为 Markdown / HTML / 纯文本
+- 📊 实时字符、行数、字数统计
+- ⌨️ 键盘快捷键支持
+- 💾 自动保存到本地
+
+## 📌 语法示例
+
+### 文本样式
+
+**加粗文本**、*斜体文本*、~~删除线~~、\`行内代码\`
+
+### 引用
+
+> 生活就像一盒巧克力，你永远不知道下一颗是什么味道。
+> — 阿甘正传
+
+### 代码块
+
+\`\`\`python
+def hello_world():
+    print("Hello, World! 🌍")
+    return True
+\`\`\`
+
+### 表格
+
+| 功能 | 快捷键 | 说明 |
+|------|--------|------|
+| 加粗 | Ctrl+B | 加粗选中文本 |
+| 斜体 | Ctrl+I | 斜体选中文本 |
+| 保存 | Ctrl+S | 保存到本地 |
+| 预览 | Ctrl+P | 切换预览模式 |
+
+### 任务列表
+
+- [x] 实现实时预览
+- [x] 添加工具栏
+- [x] 玻璃态 UI
+- [ ] 添加主题切换
+- [ ] 支持多标签页
+
+### 分割线
+
+---
+
+### 图片
+
+![示例图片](https://picsum.photos/600/300)
+
+> 开始编辑吧！ 🚀
+`;
+
+// Marked config
+marked.setOptions({
+  breaks: true,
+  gfm: true,
+  highlight: function(code, lang) {
+    if (lang && hljs.getLanguage(lang)) {
+      try { return hljs.highlight(code, { language: lang }).value; } catch(e) {}
+    }
+    try { return hljs.highlightAuto(code).value; } catch(e) {}
+    return code;
+  }
+});
+
+// Render preview
+function renderPreview() {
+  preview.innerHTML = marked.parse(editor.value);
+  updateStats();
+  autoSave();
+}
+
+// Update stats
+function updateStats() {
+  const text = editor.value;
+  charCountEl.textContent = text.length;
+  lineCountEl.textContent = text.split('\\n').length;
+  const chineseChars = (text.match(/[\\u4e00-\\u9fa5]/g) || []).length;
+  const englishWords = (text.replace(/[\\u4e00-\\u9fa5]/g, ' ').match(/[a-zA-Z0-9]+/g) || []).length;
+  wordCountEl.textContent = chineseChars + englishWords;
+}
+
+// Auto save / load
+function autoSave() {
+  try { localStorage.setItem('md-editor-content', editor.value); } catch(e) {}
+}
+
+function autoLoad() {
+  try {
+    const saved = localStorage.getItem('md-editor-content');
+    if (saved !== null && saved.length > 0) { editor.value = saved; }
+    else { editor.value = defaultContent; }
+  } catch(e) { editor.value = defaultContent; }
+}
+
+// Toast
+function showToast(msg, type) {
+  type = type || 'info';
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.className = 'toast ' + type;
+  requestAnimationFrame(function() { toast.classList.add('show'); });
+  setTimeout(function() { toast.classList.remove('show'); }, 2200);
+}
+
+// Toolbar actions
+function wrapSelection(before, after) {
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  const selected = editor.value.substring(start, end);
+  const replacement = before + (selected || '文本') + (after || before);
+  editor.value = editor.value.substring(0, start) + replacement + editor.value.substring(end);
+  const newPos = start + before.length;
+  if (selected) {
+    editor.setSelectionRange(newPos, newPos + selected.length);
+  } else {
+    editor.setSelectionRange(newPos, newPos + 2);
+  }
+  editor.focus();
+  renderPreview();
+}
+
+function insertAtCursor(text) {
+  const start = editor.selectionStart;
+  editor.value = editor.value.substring(0, start) + text + editor.value.substring(editor.selectionEnd);
+  const newPos = start + text.length;
+  editor.setSelectionRange(newPos, newPos);
+  editor.focus();
+  renderPreview();
+}
+
+function prependLine(prefix) {
+  const start = editor.selectionStart;
+  const lineStart = editor.value.lastIndexOf('\\n', start - 1) + 1;
+  editor.value = editor.value.substring(0, lineStart) + prefix + editor.value.substring(lineStart);
+  editor.setSelectionRange(start + prefix.length, start + prefix.length);
+  editor.focus();
+  renderPreview();
+}
+
+var actions = {
+  h1: function() { prependLine('# '); },
+  h2: function() { prependLine('## '); },
+  h3: function() { prependLine('### '); },
+  bold: function() { wrapSelection('**', '**'); },
+  italic: function() { wrapSelection('*', '*'); },
+  strike: function() { wrapSelection('~~', '~~'); },
+  code: function() { wrapSelection('`', '`'); },
+  ul: function() { prependLine('- '); },
+  ol: function() { prependLine('1. '); },
+  task: function() { prependLine('- [ ] '); },
+  quote: function() { prependLine('> '); },
+  hr: function() { insertAtCursor('\\n---\\n'); },
+  link: function() {
+    var sel = editor.value.substring(editor.selectionStart, editor.selectionEnd);
+    if (sel) { wrapSelection('[', '](url)'); }
+    else { insertAtCursor('[链接文本](url)'); }
+  },
+  image: function() { insertAtCursor('![图片描述](url)'); },
+  codeblock: function() { insertAtCursor('\\n```javascript\\n// 代码\\n```\\n'); },
+  table: function() { insertAtCursor('\\n| 列1 | 列2 | 列3 |\\n|------|------|------|\\n| 内容 | 内容 | 内容 |\\n'); }
+};
+
+// Toolbar click
+document.querySelector('.toolbar').addEventListener('click', function(e) {
+  var btn = e.target.closest('.tool-btn');
+  if (!btn) return;
+  var action = btn.dataset.action;
+  if (actions[action]) actions[action]();
+});
+
+// Keyboard shortcuts
+editor.addEventListener('keydown', function(e) {
+  if (e.ctrlKey || e.metaKey) {
+    switch(e.key.toLowerCase()) {
+      case 'b': e.preventDefault(); actions.bold(); break;
+      case 'i': e.preventDefault(); actions.italic(); break;
+      case 's': e.preventDefault(); autoSave(); showToast('已保存', 'success'); break;
+      case 'p': e.preventDefault(); toggleView('preview'); break;
+    }
+  }
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    var start = editor.selectionStart;
+    editor.value = editor.value.substring(0, start) + '  ' + editor.value.substring(editor.selectionEnd);
+    editor.selectionStart = editor.selectionEnd = start + 2;
+    renderPreview();
+  }
+});
+
+// Live render
+editor.addEventListener('input', renderPreview);
+
+// Sync scroll
+editor.addEventListener('scroll', function() {
+  var ratio = editor.scrollTop / (editor.scrollHeight - editor.clientHeight);
+  preview.scrollTop = ratio * (preview.scrollHeight - preview.clientHeight);
+});
+
+// View mode
+var currentView = 'split';
+function toggleView(mode) {
+  currentView = mode;
+  document.querySelectorAll('.view-btn').forEach(function(btn) {
+    btn.classList.toggle('active', btn.dataset.view === mode);
+  });
+  editorPane.classList.toggle('hidden', mode === 'preview');
+  previewPane.classList.toggle('hidden', mode === 'edit');
+}
+document.querySelectorAll('.view-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() { toggleView(btn.dataset.view); });
+});
+
+// Export
+var exportBtn = document.getElementById('exportBtn');
+var exportMenu = document.getElementById('exportMenu');
+
+exportBtn.addEventListener('click', function(e) {
+  e.stopPropagation();
+  exportMenu.classList.toggle('show');
+});
+
+document.addEventListener('click', function() { exportMenu.classList.remove('show'); });
+
+document.querySelectorAll('.dropdown-item[data-export]').forEach(function(item) {
+  item.addEventListener('click', function() {
+    var type = item.dataset.export;
+    var content, filename, mimeType;
+    if (type === 'md') {
+      content = editor.value;
+      filename = 'document.md';
+      mimeType = 'text/markdown';
+    } else if (type === 'html') {
+      content = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Markdown Export</title><style>body{font-family:sans-serif;max-width:800px;margin:40px auto;padding:0 20px;line-height:1.7;color:#333}pre{background:#f5f5f5;padding:16px;border-radius:8px;overflow-x:auto}code{background:#f0f0f0;padding:2px 6px;border-radius:4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f5f5f5}blockquote{border-left:4px solid #007AFF;padding:0.5em 1em;margin:1em 0;color:#666}img{max-width:100%}</style></head><body>' + marked.parse(editor.value) + '</body></html>';
+      filename = 'document.html';
+      mimeType = 'text/html';
+    } else {
+      content = editor.value.replace(/[#*>`~\[\]()-]/g, '');
+      filename = 'document.txt';
+      mimeType = 'text/plain';
+    }
+    var blob = new Blob([content], { type: mimeType + ';charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+    showToast('已导出 ' + filename, 'success');
+    exportMenu.classList.remove('show');
+  });
+});
+
+// Clear
+document.getElementById('clearBtn').addEventListener('click', function() {
+  if (editor.value.trim() === '') return;
+  if (confirm('确定要清空所有内容吗？')) {
+    editor.value = '';
+    renderPreview();
+    showToast('已清空', 'warning');
+  }
+});
+
+// Init
+autoLoad();
+renderPreview();
+</script>
+</body>
+</html>
